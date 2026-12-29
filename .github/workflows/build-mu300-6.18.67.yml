@@ -1,0 +1,73 @@
+name: Build MU300 6.18.67 Audio Modules
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Checkout mifi-sip-openwrt
+        uses: actions/checkout@v4
+
+      - name: Install toolchain
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential gcc-aarch64-linux-gnu bc bison flex \
+            libssl-dev libelf-dev kmod xz-utils curl python3
+
+      - name: Download mu300-kernel-kit-6.18 (v2026.12.21.1)
+        run: |
+          mkdir -p /tmp/build
+          curl -fSL -o /tmp/build/kit.tar.xz \
+            https://github.com/dikeckaan/mu300-linux/releases/download/v2026.12.21.1/mu300-kernel-kit-6.18.tar.xz
+          tar -xJf /tmp/build/kit.tar.xz -C /tmp/build
+          cat /tmp/build/kit-6.18/KIT
+          file /tmp/build/kit-6.18/build/scripts/mod/modpost || true
+          uname -m
+
+      - name: Fetch sprd_modem source from mu300-linux v2026.12.21.1
+        run: |
+          mkdir -p /tmp/build/mu300-linux-src
+          git -C /tmp/build/mu300-linux-src init
+          git -C /tmp/build/mu300-linux-src remote add origin https://github.com/dikeckaan/mu300-linux.git
+          git -C /tmp/build/mu300-linux-src sparse-checkout init --cone
+          git -C /tmp/build/mu300-linux-src sparse-checkout set upstream/modules/sprd_modem
+          git -C /tmp/build/mu300-linux-src fetch --depth 1 origin 52716de46b7a7cf5e19692d2b3d108d48471346b
+          git -C /tmp/build/mu300-linux-src checkout FETCH_HEAD
+          ls -la /tmp/build/mu300-linux-src/upstream/modules/sprd_modem
+
+      - name: Download Linux 6.18.67 source (sound + drivers/dma only)
+        run: |
+          curl -fSL -o /tmp/build/linux-6.18.67.tar.xz \
+            https://cdn.kernel.org/pub/linux/kernel/v6.x/linux-6.18.67.tar.xz
+          tar -xJf /tmp/build/linux-6.18.67.tar.xz -C /tmp/build \
+            linux-6.18.67/Makefile \
+            linux-6.18.67/sound/core \
+            linux-6.18.67/sound/soc \
+            linux-6.18.67/drivers/dma/virt-dma.c \
+            linux-6.18.67/drivers/dma/virt-dma.h \
+            linux-6.18.67/drivers/dma/dmaengine.h \
+            linux-6.18.67/include
+
+      - name: Compile MU300 6.18.67 audio modules
+        run: |
+          python3 tools/build_mu300_6_18_67.py \
+            --kit /tmp/build/kit-6.18/build \
+            --linux-src /tmp/build/linux-6.18.67 \
+            --modem-src /tmp/build/mu300-linux-src/upstream/modules/sprd_modem \
+            --stage /tmp/build/stage \
+            --out /tmp/build/mu300-audio-modules-6.18.67-aarch64.tar.gz
+          sha256sum /tmp/build/mu300-audio-modules-6.18.67-aarch64.tar.gz > /tmp/build/SHA256SUMS
+          cat /tmp/build/SHA256SUMS
+
+      - name: Upload built modules artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: mu300-audio-modules-6.18.67-aarch64
+          path: |
+            /tmp/build/mu300-audio-modules-6.18.67-aarch64.tar.gz
+            /tmp/build/SHA256SUMS
+          retention-days: 14
