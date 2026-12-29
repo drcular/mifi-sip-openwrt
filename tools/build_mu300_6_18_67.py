@@ -110,19 +110,19 @@ def main():
     )
     kmake(core, *[f'CONFIG_{k}={v}' for k, v in EXTRA_OPTIONS.items()])
 
-    # 2. Build sprd_modem ONLY to obtain its Module.symvers (if sipc_core exports are referenced)
-    modem_stage = stage / 'sprd_modem_sym'
+    # 2. Copy vendor sprd_audio + kinclude shims (includes wcn_bsp/kinclude/mu300_compat.h)
+    vendor = ROOT / 'native/mu300-audio/vendor'
+    for p in sorted(vendor.rglob('*')):
+        if p.is_file():
+            write(stage / p.relative_to(vendor), p.read_bytes())
+
+    # 3. Build sprd_modem into stage/sprd_modem so ../wcn_bsp/kinclude resolves cleanly
+    modem_stage = stage / 'sprd_modem'
     shutil.copytree(modem_src, modem_stage, dirs_exist_ok=True)
     kmake(modem_stage)
     modem_symvers = modem_stage / 'Module.symvers'
     if not modem_symvers.is_file():
         raise ValueError('sprd_modem Module.symvers was not generated')
-
-    # 3. Copy vendor sprd_audio + kinclude shims
-    vendor = ROOT / 'native/mu300-audio/vendor'
-    for p in sorted(vendor.rglob('*')):
-        if p.is_file():
-            write(stage / p.relative_to(vendor), p.read_bytes())
 
     # Provide virt-dma helpers and dmaengine.h from Linux 6.18.67 source
     for name in ('virt-dma.c', 'virt-dma.h', 'dmaengine.h'):
