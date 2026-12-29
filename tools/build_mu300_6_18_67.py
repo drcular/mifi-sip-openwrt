@@ -76,7 +76,8 @@ def main():
     )
     write(stage / 'plugin-config.h', plugin_cfg)
 
-    env = ['ARCH=arm64', 'CROSS_COMPILE=aarch64-linux-gnu-', '-j4']
+    import platform
+    env = ['ARCH=arm64', '-j4'] if platform.machine() == 'aarch64' else ['ARCH=arm64', 'CROSS_COMPILE=aarch64-linux-gnu-', '-j4']
 
     def kmake(folder: Path, *extra):
         cmd = ['make', '-C', str(kit), f'M={folder}', *env, *extra, 'modules']

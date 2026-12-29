@@ -8,18 +8,22 @@ on:
 
 jobs:
   build:
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-24.04-arm
+    container: ubuntu:26.04
     timeout-minutes: 20
     steps:
-      - name: Checkout mifi-sip-openwrt
-        uses: actions/checkout@v4
-
       - name: Install toolchain
         run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends \
-            build-essential gcc-aarch64-linux-gnu bc bison flex \
-            libssl-dev libelf-dev kmod xz-utils curl python3
+          export DEBIAN_FRONTEND=noninteractive
+          apt-get update
+          apt-get install -y --no-install-recommends \
+            ca-certificates git build-essential bc bison flex \
+            libssl-dev libelf-dev kmod xz-utils curl python3 file
+          gcc --version | head -n 1
+          uname -m
+
+      - name: Checkout mifi-sip-openwrt
+        uses: actions/checkout@v4
 
       - name: Download mu300-kernel-kit-6.18 (v2026.12.21.1)
         run: |
@@ -29,7 +33,6 @@ jobs:
           tar -xJf /tmp/build/kit.tar.xz -C /tmp/build
           cat /tmp/build/kit-6.18/KIT
           file /tmp/build/kit-6.18/build/scripts/mod/modpost || true
-          uname -m
 
       - name: Fetch sprd_modem source from mu300-linux v2026.12.21.1
         run: |
