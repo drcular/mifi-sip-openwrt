@@ -18,7 +18,7 @@ jobs:
           apt-get update
           apt-get install -y --no-install-recommends \
             ca-certificates git build-essential bc bison flex \
-            libssl-dev libelf-dev kmod xz-utils curl python3 file
+            libssl-dev libelf-dev kmod xz-utils curl python3 file dwarves
           gcc --version | head -n 1
           uname -m
 
