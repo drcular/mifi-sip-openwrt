@@ -136,6 +136,15 @@ def main():
     )
     write(stage / 'sprd_audio/Kbuild', kbuild)
 
+    # Linux 7.x moved IIO consumer helpers into the IIO_CONSUMER module namespace.
+    major = int(krel.split('.', 1)[0])
+    if major >= 7:
+        hs = stage / 'sprd_audio/sprd/codec/sprd/ump9620/codec/sprd-headset-ump9620.c'
+        if hs.is_file():
+            txt = hs.read_text()
+            if 'IIO_CONSUMER' not in txt:
+                hs.write_text(txt + '\nMODULE_IMPORT_NS("IIO_CONSUMER");\n')
+
     kmake(
         stage / 'sprd_audio',
         f'KBUILD_EXTRA_SYMBOLS={core / "Module.symvers"} {modem_symvers}',
