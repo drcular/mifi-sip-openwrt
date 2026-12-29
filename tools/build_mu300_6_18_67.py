@@ -46,6 +46,7 @@ def main():
     parser.add_argument('--modem-src', type=Path, required=True, help='Path to mu300-linux/upstream/modules/sprd_modem')
     parser.add_argument('--stage', type=Path, required=True)
     parser.add_argument('--out', type=Path, required=True)
+    parser.add_argument('--kit-label', default='', help='Optional label recorded in BUILD.json')
     args = parser.parse_args()
 
     kit = args.kit.resolve()
@@ -198,7 +199,7 @@ def main():
     build_json = {
         'format': 1,
         'kernel_release': krel,
-        'kernel_kit': 'dikeckaan/mu300-linux v2026.12.21.1 mu300-kernel-kit-6.18.tar.xz',
+        'kernel_kit': args.kit_label or f'dikeckaan/mu300-linux v2026.12.21.1 mu300-kernel-kit ({krel})',
         'config_sound_builtin': True,
         'dma_engine_builtin': True,
         'load_order': order,

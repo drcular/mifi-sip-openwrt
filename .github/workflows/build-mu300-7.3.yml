@@ -1,0 +1,93 @@
+name: Build MU300 7.3 Audio Modules
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - build/mu300-7.3
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04-arm
+    container: ubuntu:26.04
+    timeout-minutes: 20
+    steps:
+      - name: Install toolchain
+        run: |
+          export DEBIAN_FRONTEND=noninteractive
+          apt-get update
+          apt-get install -y --no-install-recommends \
+            ca-certificates git build-essential bc bison flex \
+            libssl-dev libelf-dev kmod xz-utils curl python3 file dwarves
+          gcc --version | head -n 1
+          uname -m
+
+      - name: Checkout mifi-sip-openwrt
+        uses: actions/checkout@v4
+
+      - name: Download mu300-kernel-kit-7.3 (v2026.12.21.1)
+        run: |
+          mkdir -p /tmp/build
+          curl -fSL -o /tmp/build/kit.tar.xz \
+            https://github.com/dikeckaan/mu300-linux/releases/download/v2026.12.21.1/mu300-kernel-kit-7.3.tar.xz
+          tar -xJf /tmp/build/kit.tar.xz -C /tmp/build
+          cat /tmp/build/kit-7.3/KIT
+          KREL=$(awk -F= '/^KREL=/{print $2}' /tmp/build/kit-7.3/KIT)
+          echo "KREL=$KREL" >> "$GITHUB_ENV"
+          grep -E "CONFIG_(SOUND|SND|SND_PCM|SND_TIMER|SND_HWDEP|SND_SOC|DMA_ENGINE|DMA_OF|MODVERSIONS)=" /tmp/build/kit-7.3/build/.config || true
+          file /tmp/build/kit-7.3/build/scripts/mod/modpost || true
+
+      - name: Fetch sprd_modem source from mu300-linux v2026.12.21.1
+        run: |
+          mkdir -p /tmp/build/mu300-linux-src
+          git -C /tmp/build/mu300-linux-src init
+          git -C /tmp/build/mu300-linux-src remote add origin https://github.com/dikeckaan/mu300-linux.git
+          git -C /tmp/build/mu300-linux-src sparse-checkout init --cone
+          git -C /tmp/build/mu300-linux-src sparse-checkout set upstream/modules/sprd_modem
+          git -C /tmp/build/mu300-linux-src fetch --depth 1 origin 52716de46b7a7cf5e19692d2b3d108d48471346b
+          git -C /tmp/build/mu300-linux-src checkout FETCH_HEAD
+
+      - name: Download matching Linux 7.3 source (sound + drivers/dma only)
+        run: |
+          SRC_VER="$KREL"
+          MAJOR="${KREL%%.*}"
+          TAR_URL="https://cdn.kernel.org/pub/linux/kernel/v${MAJOR}.x/linux-${SRC_VER}.tar.xz"
+          if ! curl -fsSLI "$TAR_URL" >/dev/null 2>&1; then
+            ALT_VER="${KREL%.0}"
+            TAR_URL="https://cdn.kernel.org/pub/linux/kernel/v${MAJOR}.x/linux-${ALT_VER}.tar.xz"
+            SRC_VER="$ALT_VER"
+          fi
+          echo "Downloading $TAR_URL (dir: linux-${SRC_VER})"
+          curl -fSL -o /tmp/build/linux.tar.xz "$TAR_URL"
+          tar -xJf /tmp/build/linux.tar.xz -C /tmp/build \
+            "linux-${SRC_VER}/Makefile" \
+            "linux-${SRC_VER}/sound/core" \
+            "linux-${SRC_VER}/sound/soc" \
+            "linux-${SRC_VER}/drivers/dma/virt-dma.c" \
+            "linux-${SRC_VER}/drivers/dma/virt-dma.h" \
+            "linux-${SRC_VER}/drivers/dma/dmaengine.h" \
+            "linux-${SRC_VER}/include"
+          mv "/tmp/build/linux-${SRC_VER}" /tmp/build/linux-src
+
+      - name: Compile MU300 7.3 audio modules
+        run: |
+          OUT="/tmp/build/mu300-audio-modules-${KREL}-aarch64.tar.gz"
+          python3 tools/build_mu300_6_18_67.py \
+            --kit /tmp/build/kit-7.3/build \
+            --linux-src /tmp/build/linux-src \
+            --modem-src /tmp/build/mu300-linux-src/upstream/modules/sprd_modem \
+            --stage /tmp/build/stage \
+            --kit-label "dikeckaan/mu300-linux v2026.12.21.1 mu300-kernel-kit-7.3.tar.xz" \
+            --out "$OUT"
+          (cd /tmp/build && sha256sum "mu300-audio-modules-${KREL}-aarch64.tar.gz" > SHA256SUMS)
+          cat /tmp/build/SHA256SUMS
+          echo "OUT_FILE=mu300-audio-modules-${KREL}-aarch64.tar.gz" >> "$GITHUB_ENV"
+
+      - name: Upload built modules artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: mu300-audio-modules-7.3-aarch64
+          path: |
+            /tmp/build/mu300-audio-modules-*.tar.gz
+            /tmp/build/SHA256SUMS
+          retention-days: 14
